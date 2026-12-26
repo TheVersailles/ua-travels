@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<title>UA Travels</title>
+<meta name="description" content="Everywhere UA Travels has been so far.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#38443a">
+<link rel="preload" href="mountains.jpg" as="image">
+<link rel="preload" href="ridge.webp" as="image">
+<link rel="preload" href="hanken.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face{font-family:Hanken;src:url(hanken.woff2) format("woff2");font-weight:100 900;font-display:swap}
+:root{color-scheme:dark;--ground:#38443a;--ink:#fff;--g:clamp(20px,3.4vw,56px)}
+*{box-sizing:border-box;min-width:0}
+html{background:var(--ground)}
+body{margin:0;background:var(--ground);color:var(--ink);font:400 17px/1.45 Hanken,"Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased}
+h1,h2,p{margin:0}
+#track{position:relative;height:580vh}
+#track i{position:absolute;left:0;width:1px;height:1px}
+#stage{position:sticky;top:0;height:100vh;height:100lvh;overflow:hidden}
+#map{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y;cursor:grab;user-select:none;-webkit-user-select:none}
+#map.drag{cursor:grabbing}
+#foot{position:absolute;left:0;right:0;bottom:0;height:96px;visibility:hidden}
+/* Photo scene: picture, a deepened sky, the lettering, then the ridge again on top. */
+.scene{position:absolute;inset:0;overflow:hidden;background:var(--ground)}
+.pic{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
+.pic img{position:absolute;left:0;top:0;width:100%;display:block}
+.scene::after{content:"";position:absolute;inset:auto 0 0;height:160px;background:linear-gradient(#26302a00,#26302a8c)}
+#end::after{display:none}
+.pic .sky{position:absolute;inset:0 0 56%;background:linear-gradient(#3d566ed9,#58718ab3 62%,#7d8d9a00)}
+.pic .air{position:absolute;inset:0 0 53%;overflow:hidden}
+.pic .big{position:absolute;left:0;top:0;font-weight:500;letter-spacing:-.045em;line-height:.86;white-space:nowrap;will-change:transform}
+.big span{display:inline-block}
+@media(max-aspect-ratio:4/5){.big span{display:block}}
+#end{visibility:hidden}
+.pic .more{position:absolute;left:0;top:0;font-weight:500;line-height:1.3;white-space:nowrap;will-change:transform}
+header{position:absolute;z-index:4;left:var(--g);top:calc(var(--g)*.8);opacity:0;visibility:hidden}
+header a{display:flex;align-items:center;min-height:48px;color:#fff;text-decoration:none;font-weight:600;font-size:18px;letter-spacing:-.01em}
+#ui{position:absolute;z-index:3;inset:0 0 auto;height:100vh;height:100svh;pointer-events:none}
+#shade{position:absolute;z-index:2;inset:0;pointer-events:none;opacity:0;background:linear-gradient(#26302acc,#26302a00 120px),linear-gradient(0deg,#26302acc,#26302a00 170px)}
+#hint{position:absolute;left:50%;bottom:calc(var(--g) + 1px);transform:translateX(-50%);white-space:nowrap;transition:opacity .4s;opacity:0}
+#hint.off{opacity:0!important}
+#zoom{position:absolute;right:calc(var(--g) - 8px);bottom:calc(var(--g) - 6px);display:grid;opacity:0;visibility:hidden}
+button{font:inherit;color:#fff;background:none;border:0;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#zoom button{width:48px;height:48px;display:grid;place-items:center;pointer-events:auto}
+#zoom button:disabled{opacity:.35;cursor:default}
+svg{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;display:block}
+#next{position:absolute;left:var(--g);bottom:calc(var(--g) - 10px);display:flex;align-items:center;gap:10px;min-height:48px;padding:0 6px 0 0;font-weight:500;pointer-events:auto;text-shadow:0 0 12px #26302a99}
+@media(max-aspect-ratio:4/5){#hint{bottom:auto;top:calc(var(--g)*.8 + 52px)}#next{left:50%;transform:translateX(-50%);flex-direction:column;gap:4px;padding:6px 16px}}
+#next svg{animation:bob 2.4s cubic-bezier(.45,0,.55,1) infinite}
+@keyframes bob{50%{transform:translateY(6px)}}
+@media(prefers-reduced-motion:reduce){#next svg{animation:none}}
+#tag{position:absolute;z-index:3;left:0;top:0;padding:7px 12px 8px;background:#fff;color:#26302a;font-weight:600;font-size:16px;line-height:1.2;border-radius:3px;white-space:nowrap;pointer-events:none;visibility:hidden}
+a:focus-visible,button:focus-visible,#map:focus-visible{outline:2px solid #fff;outline-offset:-3px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+</style>
+</head>
+<body>
+<main id="track">
+ <i id="top" style="top:0"></i>
+ <div id="stage">
+  <canvas id="map" tabindex="0" role="application" aria-label="Globe with a pin on each place visited. Drag or use the arrow keys to turn it, plus and minus to zoom."></canvas>
+  <div id="foot"></div>
+  <section class="scene" id="open">
+   <div class="pic"><img src="mountains.jpg" alt="A hiker with a grey backpack crossing a green meadow towards a wall of pale mountains"><div class="sky"></div><div class="air"><h1 class="big"><span>UA</span> <span>Travels</span></h1></div><img src="ridge.webp" alt=""></div>
+  </section>
+  <section class="scene" id="end">
+   <div class="pic"><img src="mountains.jpg" alt=""><div class="sky"></div><div class="air"><h2 class="big"><span>Stay</span> <span>tuned</span></h2><p class="more">Itineraries, budgets, travel tips and more</p></div><img src="ridge.webp" alt=""></div>
+  </section>
+  <header><a href="#top">UA Travels</a></header>
+  <div id="shade"></div>
+  <div id="ui">
+   <p id="hint">Turn the globe, tap a pin</p>
+   <button id="next" type="button" aria-label="Scroll to the next part"><span>Scroll</span><svg width="16" height="22" viewBox="0 0 16 22" aria-hidden="true"><path d="M8 1v19M2 14l6 6 6-6"/></svg></button>
+   <div id="zoom"><button type="button" id="in" aria-label="Zoom in"><svg width="20" height="20" viewBox="0 0 20 20"><path d="M10 2v16M2 10h16"/></svg></button><button type="button" id="out" aria-label="Zoom out"><svg width="20" height="20" viewBox="0 0 20 20"><path d="M2 10h16"/></svg></button></div>
+  </div>
+  <div id="tag" role="status"></div>
+ </div>
+</main>
+<section class="sr" aria-label="Places visited"><ul id="list"></ul></section>
+<script src="d3-array.min.js"></script>
+<script src="d3-geo.min.js"></script>
+<script src="world.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s),cl=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),mix=(a,b,t)=>a+(b-a)*t;
+const ease=t=>t*t*(3-2*t),seg=(p,a,b)=>cl((p-a)/(b-a));
+const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const HOME=[114.72,20],BRUNEI=[114.72,4.6],CLOSE=3400;
+const COL={sea:'#53695f',land:'#8f9c78',line:'rgba(46,60,48,.75)',pin:'#2f6ea8',rim:'#fff'};
+/* Scroll timeline, in screens scrolled. */
+const T={set:[0,.95],shut:[.45,1.9],rise:[3,4.4],title:[3.75,4.7]},END=4.8,HOLDS=[0,2.45,END];
+
+let W=0,H=0,D=1,size={},world=null,pins=[],sel=-1,shown=[];
+const cv=$('#map'),cx=cv.getContext('2d'),tag=$('#tag'),open=$('#open'),end=$('#end');
+/* Where the visitor has turned the globe, where a button or key is taking it, and its spin after a flick. */
+const me={c:HOME.slice(),z:1,tz:1,v:[0,0]};
+const maxZ=()=>CLOSE/size.globe;
+const turn=(a,b)=>((b-a+540)%360+360)%360-180;
+
+const proj=d3.geoOrthographic().precision(0),path=d3.geoPath(proj,cx);
+/* Shapes on the far side are skipped before any drawing work. */
+const pack=(list,type)=>list.map(q=>{const o={type,coordinates:q},c=d3.geoCentroid(o),pts=type==='Polygon'?q[0]:q;return{o,c,r:Math.max(...pts.map(x=>d3.geoDistance(c,x)))}});
+const cvw=(a,b)=>d3.geoDistance(a,b);
+function draw(c,r,fade=1){
+ proj.rotate([-c[0],-c[1]]).scale(r).translate([W/2,H*size.cy]).clipExtent([[-20,-20],[W+20,H+20]]);
+ const X=W/2,Y=H*size.cy,disc=()=>{cx.beginPath();cx.arc(X,Y,r,0,7)};
+ const reach=Math.asin(Math.min(1,Math.hypot(Math.max(X,W-X),Math.max(Y,H-Y))/r))+.03;
+ cx.setTransform(D,0,0,D,0,0);cx.clearRect(0,0,W,H);disc();cx.fillStyle=COL.sea;cx.fill();
+ shown=[];if(!world)return;
+ const s=r>1300?world.near:r>420?world.mid:world.far,vis=q=>cvw(c,q.c)<reach+q.r;
+ cx.beginPath();s.land.forEach(q=>vis(q)&&path(q.o));cx.fillStyle=COL.land;cx.fill();
+ cx.beginPath();s.lines.forEach(q=>vis(q)&&path(q.o));cx.strokeStyle=COL.line;cx.lineWidth=cl(r/600,.65,1);cx.lineJoin='round';cx.stroke();
+ const g=cx.createRadialGradient(X-r*.38,Y-r*.42,r*.1,X-r*.1,Y-r*.12,r*1.16);
+ g.addColorStop(0,'rgba(255,255,255,.1)');g.addColorStop(.45,'rgba(30,42,36,0)');g.addColorStop(1,'rgba(24,34,29,.6)');
+ disc();cx.fillStyle=g;cx.fill();
+ const R=size.dot*cl(.8+.2*r/size.globe,.8,1.3);
+ pins.forEach((q,i)=>{if(cvw(c,q.ll)>Math.PI/2-.03)return;const a=proj(q.ll);if(a&&a[0]>-9&&a[0]<W+9&&a[1]>-9&&a[1]<H+9)shown.push([i,a[0],a[1]])});
+ const dot=(x,y,q)=>{cx.beginPath();cx.arc(x,y,q,0,7);cx.fillStyle=COL.rim;cx.fill();cx.beginPath();cx.arc(x,y,q*.7,0,7);cx.fillStyle=COL.pin;cx.fill()};
+ writeNames(c,r,shown,fade);cx.globalAlpha=fade;
+ shown.forEach(([i,x,y])=>{if(i!==sel)dot(x,y,i?R:R*1.4)});
+ const a=shown.find(q=>q[0]===sel);if(a)dot(a[1],a[2],R*1.8);cx.globalAlpha=1;
+}
+/* Country names. Bigger countries come in first; by the closest zoom every one is there.
+   A name moves up or down a line to keep clear of pins, gives way to a bigger neighbour, and fades rather than pops. */
+let keepOut=[];
+let names=[],fading=false,clock=0;
+function writeNames(c,r,dots,fade){
+ const z=r/size.globe,now=performance.now(),step=still?1:cl((now-clock)/260,0,.25),boxes=keepOut.slice(),on=seg(z,1.2,1.5)*fade;clock=now;fading=false;
+ for(const q of names){
+  let want=0,xy=null;
+  if(on>0&&cvw(c,q.ll)<1.15&&(xy=proj(q.ll))){
+   const fs=Math.round(cl(13+Math.log2(Math.max(1,q.a*r/34))*1.7,13,20));
+   if(q.fs!==fs){q.fs=fs;cx.font=`600 ${fs}px Hanken,sans-serif`;const w=q.t.split(' ');q.l=[q.t];
+    if(q.t.length>13&&w.length>1){let b=1,m=1e9;for(let i=1;i<w.length;i++){const d=Math.max(w.slice(0,i).join(' ').length,w.slice(i).join(' ').length);if(d<m){m=d;b=i}}q.l=[w.slice(0,b).join(' '),w.slice(b).join(' ')]}
+    q.w=Math.max(...q.l.map(t=>cx.measureText(t).width));q.h=fs*1.12*q.l.length}
+   const seen=xy[0]>-q.w&&xy[0]<W+q.w&&xy[1]>-40&&xy[1]<H+40;
+   if(seen&&(2*q.a*r>q.w*(q.o>0?.4:.46)||r>1900||(q.t==='Brunei'&&r>600))){
+    const box=k=>{const y=xy[1]+k*(q.h*.5+9);return[xy[0]-q.w/2-3,y-q.h/2-1,xy[0]+q.w/2+3,y+q.h/2+1]};
+    const hits=b=>dots.reduce((n,d)=>n+(d[1]>b[0]-5&&d[1]<b[2]+5&&d[2]>b[1]-5&&d[2]<b[3]+5),0),free=b=>!boxes.some(o=>b[0]<o[2]&&b[2]>o[0]&&b[1]<o[3]&&b[3]>o[1]);
+    let best=null,low=1e9;for(const k of [q.at,0,1,-1,2,-2]){const b=box(k),off=Math.abs(k)*(q.h*.5+9);
+     // Never so far that the name reads as a neighbour's. Tiny countries sit under their name, so a line or two is fine.
+     if(off>q.a*r*.8&&!(q.a*r<16&&Math.abs(k)<(r>1900?3:2))||!free(b))continue;const under=hits(b);if(under&&r<1900)continue;const n=under*10+Math.abs(k)-(k===q.at?.6:0);if(n<low){low=n;best=k}}
+    if(best!==null){q.at=best;boxes.push(box(best));want=1}}}
+  q.o=on>0?cl(q.o+(want?step:-step)):0;if(q.o!==want&&on>0&&xy)fading=true;
+  if(!xy||!q.o)continue;
+  const y=xy[1]+q.at*(q.h*.5+9);cx.globalAlpha=q.o*on;
+  if(!q.pic||q.pfs!==q.fs){const p=q.pic=document.createElement('canvas'),w=Math.ceil(q.w)+8,h=Math.ceil(q.h)+8,k=p.getContext('2d');p.width=w*D;p.height=h*D;q.pw=w;q.ph=h;q.pfs=q.fs;k.scale(D,D);k.font=`600 ${q.fs}px Hanken,sans-serif`;k.textAlign='center';k.textBaseline='middle';k.lineJoin='round';k.lineWidth=3.2;k.strokeStyle='rgba(50,64,52,.8)';k.fillStyle='#fff';
+   q.l.forEach((t,i)=>{const v=h/2+(i-(q.l.length-1)/2)*q.fs*1.12;k.strokeText(t,w/2,v);k.fillText(t,w/2,v)})}
+  cx.drawImage(q.pic,Math.round((xy[0]-q.pw/2)*D)/D,Math.round((y-q.ph/2)*D)/D,q.pw,q.ph)}
+ cx.globalAlpha=1}
+function label(on){const a=on&&shown.find(q=>q[0]===sel);if(!a){tag.style.visibility='hidden';return}
+ if(tag.textContent!==pins[sel].n)tag.textContent=pins[sel].n;const w=tag.offsetWidth,h=tag.offsetHeight,up=a[2]-h-16;
+ tag.style.transform=`translate(${cl(a[1]-w/2,12,W-w-12)}px,${up<70?a[2]+16:up}px)`;tag.style.visibility='visible'}
+
+/* Photo scenes. Each one crops the same picture its own way; the lettering sits in the sky and moves behind the ridge. */
+const IW=2016,IH=1512;
+function crop(el,o){const pic=el.querySelector('.pic'),big=el.querySelector('.big'),s=Math.max(W/IW,H/IH)*o.zoom,w=IW*s,h=IH*s;
+ const x=cl(W*o.fx-w*o.px,W-w,0),y=cl(-h*o.top,H-h,0);
+ pic.style.width=w+'px';pic.style.height=h+'px';
+ big.style.fontSize=o.fs+'px';el.o={pic,big,w,h,px:x,py:y,x:o.left-x,y:o.y-y,drop:h*.5};
+ const more=el.querySelector('.more');if(more){more.style.fontSize=o.ms+'px';Object.assign(el.o,{more,mx:cl(W*.034,20,56)-x,my:o.y-y+o.fs*.86*(o.rows||1)+o.gap})}}
+function layout(){
+ W=innerWidth;H=$('#stage').clientHeight;D=Math.min(devicePixelRatio||1,2);cv.width=W*D;cv.height=H*D;names.forEach(q=>q.pic=null);
+ const tall=W/H<=.8,G=cl(W*.034,20,56);
+ keepOut=['header a','#hint','#zoom','#next'].map(q=>$(q).getBoundingClientRect()).map(b=>[b.left-4,b.top,b.right+4,b.bottom]);
+ size={cy:tall?.47:.5,dot:cl(Math.min(W,H)*.011,5,8),globe:tall?Math.min(W*.455,H*.37):Math.min(H*.41,W*.42)};
+ if(tall){const fs=Math.min(W*.285,H*.15);
+  crop(open,{zoom:1,fx:.8,px:.526,top:0,fs:fs*.86,left:G-fs*.05,y:H*.06});
+  crop(end,{zoom:1,fx:.5,px:.13,top:0,fs:fs*.8,rows:2,gap:fs*.13,ms:cl(W*.044,15,22),left:G-fs*.03,y:H*.05});
+ }else{const fs=Math.min(W*.155,H*.3);
+  crop(open,{zoom:1,fx:.5,px:.5,top:0,fs:fs*.9,left:G-fs*.06,y:H*.07});
+  crop(end,{zoom:1.45,fx:0,px:0,top:.05,fs:fs*.9,gap:fs*.14,ms:cl(W*.019,17,30),left:G-fs*.04,y:H*.07});
+ }
+}
+/* The photo and the globe share one disc, so either can melt into the other at any size. t 0 = full screen, 1 = globe. */
+const full=()=>Math.hypot(W/2,H*Math.max(size.cy,1-size.cy));
+function scene(el,t,word){
+ const on=t<1,o=el.o;el.style.visibility=on?'visible':'hidden';if(!on)return;
+ const e=ease(t),cx0=W/2,cy0=H*size.cy,R=mix(full(),size.globe,e);
+ const l=Math.max(0,cx0-R),r=Math.min(W,cx0+R),u=Math.max(0,cy0-R),b=Math.min(H,cy0+R),k=Math.max(mix(1,.72,e),(r-l)/o.w,(b-u)/o.h);
+ el.style.clipPath=t>0?`circle(${R}px at 50% ${size.cy*100}%)`:'none';
+ el.style.opacity=1-ease(seg(t,.5,1));
+ // Shrinks towards the globe's centre, held so that no edge of the photo ever shows inside the disc.
+ o.pic.style.transform=`translate(${cl(cx0+(o.px-cx0)*k,r-o.w*k,l)}px,${cl(cy0+(o.py-cy0)*k,b-o.h*k,u)}px) scale(${k})`;
+ o.big.style.transform=`translate(${o.x}px,${o.y+o.drop*word}px)`;
+ if(o.more)o.more.style.transform=`translate(${o.mx}px,${o.my+o.drop*word}px)`}
+
+let intro=still?1:0;
+function frame(p){
+ const shut=seg(p,...T.shut),rise=seg(p,...T.rise);
+ scene(open,shut,Math.max(seg(p,...T.set),.8*(1-intro)**3));
+ scene(end,1-rise,1-ease(seg(p,...T.title)));
+ const a=ease(shut),b=ease(rise);
+ if(shut>.4&&rise<.62){
+  const c=[me.c[0]-46*(1-a)+turn(me.c[0],HOME[0])*b+30*b,mix(me.c[1],HOME[1],b)];
+  draw(c,mix(full(),size.globe,a)*Math.exp(Math.log(me.z)*(1-b))+(full()-size.globe)*b,Math.min(seg(shut,.72,1),1-seg(rise,0,.25)))}
+ const h=Math.min(seg(p,1.6,1.9),1-seg(p,3.05,3.3));
+ label(h>.5);
+ for(const q of ['header','#zoom','#hint']){const s=$(q).style;s.opacity=h;s.visibility=h?'visible':'hidden'}
+ $('#shade').style.opacity=h*seg(me.z,1.15,1.9);
+ $('#foot').style.visibility=h?'visible':'hidden';
+ const n=$('#next').style,k=(1-seg(p,3.2,3.6))*(p<1?1-seg(p,.35,.6):seg(p,1.7,2));n.opacity=k;n.visibility=k?'visible':'hidden';
+}
+let at=-1,force=true,last=0,introT=0,started=still,busy=false;
+function where(){const p=scrollY/((track.offsetHeight-H)||1)*END;return still?HOLDS.reduce((a,b)=>Math.abs(b-p)<Math.abs(a-p)?b:a):p}
+const track=$('#track');
+const ask=()=>{if(!busy){busy=true;last=0;requestAnimationFrame(loop)}};
+function loop(t){
+ const dt=last?Math.min(50,t-last):16;last=t;const to=where();if(at<0)at=to;let more=false;
+ if(started&&intro<1){introT+=dt;intro=cl(introT/1500);force=more=true}
+ // Everything eases by elapsed time, so it feels the same on any screen's refresh rate.
+ const n=still||Math.abs(to-at)<.0006?to:mix(at,to,1-Math.exp(-dt/115));if(n!==to)more=true;
+ if(!hands.size&&(me.v[0]||me.v[1])){me.c[0]+=me.v[0]*dt;me.c[1]=cl(me.c[1]+me.v[1]*dt,-75,80);const f=Math.exp(-dt/420);me.v=me.v.map(v=>v*f);
+  if(Math.hypot(...me.v)*size.globe*me.z<.6)me.v=[0,0];force=true;more=more||!!(me.v[0]||me.v[1])}
+ if(me.z!==me.tz){const q=still?1:1-Math.exp(-dt/110);me.z=Math.abs(me.tz/me.z-1)<.002?me.tz:Math.exp(mix(Math.log(me.z),Math.log(me.tz),q));force=true;if(me.z!==me.tz)more=true}
+ if((n>4.2||n<.8)&&(me.tz!==1||me.c[0]!==HOME[0])){me.c=HOME.slice();me.z=me.tz=1;me.v=[0,0];sel=-1;zoomed()}
+ if(n!==at||force){at=n;force=false;frame(at)}
+ if(fading)force=more=true;
+ if(more)requestAnimationFrame(loop);else busy=false}
+const redo=()=>{force=true;ask()};
+
+/* Turning the globe. Sideways drags turn it; an upright swipe still scrolls the page until the visitor zooms in. */
+function zoomed(){cv.style.touchAction=me.tz>1.25?'none':'pan-y';$('#in').disabled=me.tz>=maxZ()*.99;$('#out').disabled=me.tz<=1.01}
+const zoomTo=z=>{me.tz=cl(z,1,maxZ());zoomed();redo()};
+const hands=new Map();let moved=0,pinch=null,track2=[];
+const used=()=>$('#hint').classList.add('off');
+cv.addEventListener('pointerdown',e=>{if(e.button)return;if(!hands.size){moved=0;track2=[]}hands.set(e.pointerId,[e.clientX,e.clientY]);cv.setPointerCapture(e.pointerId);me.v=[0,0];
+ if(hands.size===2){const[a,b]=[...hands.values()];pinch={d:Math.hypot(a[0]-b[0],a[1]-b[1]),z:me.z};moved=99}});
+cv.addEventListener('pointermove',e=>{const o=hands.get(e.pointerId);
+ if(!o){if(e.pointerType==='mouse'){const i=near(e.clientX,e.clientY,14)[0];cv.style.cursor=i==null?'':'pointer';if((i??-1)!==sel&&(i!=null||hover)){sel=i??-1;hover=i!=null;redo()}}return}
+ const dx=e.clientX-o[0],dy=e.clientY-o[1];hands.set(e.pointerId,[e.clientX,e.clientY]);moved+=Math.hypot(dx,dy);if(moved<6)return;
+ cv.classList.add('drag');used();
+ if(hands.size===2&&pinch){const[a,b]=[...hands.values()];me.z=me.tz=cl(pinch.z*Math.hypot(a[0]-b[0],a[1]-b[1])/pinch.d,1,maxZ());zoomed()}
+ const k=180/Math.PI/(size.globe*me.z)/hands.size,lx=-dx*k/Math.max(.45,Math.cos(me.c[1]*Math.PI/180)),ly=dy*k;
+ me.c[0]+=lx;me.c[1]=cl(me.c[1]+ly,-75,80);track2.push([e.timeStamp,lx,ly]);redo()});
+function lift(e){if(!hands.delete(e.pointerId))return;cv.classList.remove('drag');
+ if(pinch){if(!hands.size)pinch=null;return}
+ if(e.type==='pointerup'&&moved<6)return tap(e.clientX,e.clientY);
+ const r=track2.filter(q=>e.timeStamp-q[0]<90);if(e.type==='pointerup'&&!still&&r.length>1){const d=Math.max(30,e.timeStamp-r[0][0]);me.v=[r.reduce((s,q)=>s+q[1],0)/d,r.reduce((s,q)=>s+q[2],0)/d];redo()}}
+for(const t of ['pointerup','pointercancel'])cv.addEventListener(t,lift);
+cv.addEventListener('wheel',e=>{if(e.ctrlKey){e.preventDefault();used();zoomTo(me.tz*Math.exp(-e.deltaY*.012))}},{passive:false});
+$('#in').onclick=()=>{used();zoomTo(me.tz*2)};$('#out').onclick=()=>zoomTo(me.tz/2);
+cv.addEventListener('keydown',e=>{const s=16/me.z,d={ArrowLeft:[-s,0],ArrowRight:[s,0],ArrowUp:[0,s],ArrowDown:[0,-s]}[e.key];
+ if(d){e.preventDefault();used();if(still){me.c[0]+=d[0];me.c[1]=cl(me.c[1]+d[1],-75,80)}else me.v=d.map(x=>x/420);redo()}
+ else if(e.key==='+'||e.key==='=')zoomTo(me.tz*2);else if(e.key==='-')zoomTo(me.tz/2)});
+
+/* Tap the nearest pin; tapping the same crowded spot again steps to its neighbour. */
+let hover=false,spot=null;
+const near=(x,y,d)=>shown.map(s=>[s[0],Math.hypot(s[1]-x,s[2]-y)]).filter(s=>s[1]<d).sort((a,b)=>a[1]-b[1]).map(s=>s[0]);
+function tap(x,y){hover=false;const n=near(x,y,26);if(!n.length){spot=null;sel=-1;return redo()}
+ if(spot&&n.length>1&&Math.hypot(spot.x-x,spot.y-y)<12&&spot.n.includes(sel))spot.i=(spot.i+1)%spot.n.length;else spot={x,y,n,i:0};
+ sel=spot.n[spot.i];redo()}
+
+/* The scroll prompt also works as a button. */
+let glide=0;
+$('#next').onclick=()=>{const to=(HOLDS.find(h=>h>where()+.2)??END)/END*(track.offsetHeight-H),from=scrollY,id=++glide;if(still)return scrollTo(0,to);
+ let s=0;const go=t=>{if(id!==glide)return;s=s||t;const k=cl((t-s)/2200);scrollTo(0,mix(from,to,k<.5?4*k**3:1-(2-2*k)**3/2));if(k<1)requestAnimationFrame(go)};requestAnimationFrame(go)};
+for(const t of ['wheel','touchstart'])addEventListener(t,()=>glide++,{passive:true});
+
+let lw=innerWidth,lh=0;addEventListener('resize',()=>{const h=$('#stage').clientHeight;if(innerWidth===lw&&h===lh)return;lw=innerWidth;lh=h;layout();redo()});
+addEventListener('scroll',ask,{passive:true});
+layout();lh=H;zoomed();ask();
+const ready=()=>{if(!started){started=true;redo()}};
+Promise.all([document.fonts.ready,...[...open.querySelectorAll('img')].map(i=>i.decode().catch(()=>0))]).then(ready);setTimeout(ready,2500);
+Promise.resolve(window.WORLD).then(d=>{world={};names=d.names.map(([t,lo,la,a])=>({t,ll:[lo,la],a,o:0,at:0})).sort((a,b)=>(b.t==='Brunei')-(a.t==='Brunei'));for(const k of ['far','mid','near'])world[k]={land:pack(d[k].land,'Polygon'),lines:pack(d[k].lines,'LineString')};
+ pins=[{n:'Brunei',ll:BRUNEI}];const ul=$('#list');
+ d.places.forEach(([c,...ps])=>{const li=document.createElement('li');li.textContent=c+': '+ps.map(q=>q[0]).join(', ');ul.append(li);
+  ps.forEach(([n,la,lo])=>pins.push({n:n===c||c==='Vatican'?n:n+', '+c,ll:[lo,la]}))});
+ redo()}).catch(()=>{$('#hint').textContent='The map could not load. Please refresh.'});
+}
+</script>
+</body>
+</html>
